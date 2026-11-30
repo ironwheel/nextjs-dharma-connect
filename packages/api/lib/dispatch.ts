@@ -13,7 +13,7 @@ import { verificationEmailSend, verificationEmailCallback, verificationCheck, cr
 import { serialize } from 'cookie';
 import { v4 as uuidv4 } from 'uuid';
 import { sendWorkOrderMessage } from './sqsClient';
-import { extractShowcaseToVideoList, enableVideoPlayback } from './vimeoClient';
+import { extractShowcaseToVideoList, enableVideoPlayback, ShowcaseLanguageError } from './vimeoClient';
 import { stripeCreatePaymentIntent, stripeUpdatePaymentIntent } from './stripe';
 import { putOfferingTransaction, completeOffering, updateOfferingTransactionRefund } from './offering';
 import { translatePromptFromEnglish } from './translate';
@@ -746,6 +746,9 @@ async function dispatchVimeo(
         return res.status(200).json(videoList);
       } catch (error: any) {
         console.error(`[VIMEO] Error extracting showcase ${showcaseId}:`, error);
+        if (error instanceof ShowcaseLanguageError) {
+          return res.status(422).json({ error: error.message });
+        }
         if (/Vimeo API error: 429/.test(error.message || '')) {
           return res.status(429).json({ error: 'Vimeo is rate limiting requests. Please wait a minute and try again.' });
         }

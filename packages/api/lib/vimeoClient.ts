@@ -83,9 +83,20 @@ if (VIMEO_ALLOWED_DOMAINS.length === 0) {
 }
 
 /**
- * Language detection from video name
+ * A showcase whose video names don't map cleanly to languages. Raised in multi-language
+ * mode so a misnamed video stops processing instead of silently replacing another language.
  */
-function detectLanguage(name: string): string {
+export class ShowcaseLanguageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ShowcaseLanguageError';
+  }
+}
+
+/**
+ * Language detection from video name. Returns null when no known language appears in it.
+ */
+function detectLanguage(name: string): string | null {
   if (name.includes('English') || name.includes('Foundations of Compassion Refuge Sept 12 2012')) {
     return 'English';
   } else if (name.includes('Portuguese') || name.includes('Portugese')) {
@@ -103,9 +114,7 @@ function detectLanguage(name: string): string {
   } else if (name.includes('Chinese') || name.includes('Mandarin') || name.includes('Cantonese')) {
     return 'Chinese';
   }
-  // Default to English if unknown
-  console.log('ASSUMING ENGLISH: Unknown language:', name);
-  return 'English';
+  return null;
 }
 
 /**
@@ -155,9 +164,15 @@ export async function getShowcaseVideos(
       // Per-language mode: all videos in showcase are the same language
       // We need to determine the language from the first video or parameter
       // For now, we'll extract from the first video name
-      let language = 'English'; // default
+      // Names in single-language showcases often carry no language at all, so English is the default here
+      let language = 'English';
       if (result.data.length > 0) {
-        language = detectLanguage(result.data[0].name);
+        const detected = detectLanguage(result.data[0].name);
+        if (detected) {
+          language = detected;
+        } else {
+          console.log('ASSUMING ENGLISH: no language in video name:', result.data[0].name);
+        }
       }
 
       // All videos get the same language.
@@ -177,22 +192,43 @@ export async function getShowcaseVideos(
         });
       });
     } else {
-      // Multi-language mode: one video per day, multiple language tracks
-      // Each video name contains language info
+      // Multi-language mode: one video per language, and each name must say which language.
+      // A name with no recognisable language (e.g. a typo) or two videos for the same language
+      // would otherwise overwrite another language's slot, so refuse the whole showcase.
+      const unknown: string[] = [];
+      const seen = new Map<string, string[]>();
       for (const entry of result.data) {
         const videoId = entry.uri.replace('/videos/', '');
         const language = detectLanguage(entry.name);
+        if (!language) {
+          unknown.push(`${videoId} "${entry.name}"`);
+          continue;
+        }
+        seen.set(language, [...(seen.get(language) || []), `${videoId} "${entry.name}"`]);
         resultList.push({
           videoId,
           name: entry.name,
           language,
         });
       }
+      const problems: string[] = [];
+      if (unknown.length > 0) {
+        problems.push(`no language found in the name of ${unknown.join(', ')}`);
+      }
+      seen.forEach((videos, language) => {
+        if (videos.length > 1) problems.push(`more than one ${language} video: ${videos.join(', ')}`);
+      });
+      if (problems.length > 0) {
+        throw new ShowcaseLanguageError(
+          `Showcase ${showcaseId}: ${problems.join('; ')}. Fix the video names in Vimeo, then process the showcase again.`
+        );
+      }
     }
 
     return resultList;
   } catch (error: any) {
     console.error('Error fetching showcase videos:', error);
+    if (error instanceof ShowcaseLanguageError) throw error;
     if (error.response) {
       throw new Error(`Vimeo API error: ${error.response.status} ${error.response.statusText} - ${JSON.stringify(error.response.data)}`);
     }
