@@ -94,25 +94,24 @@ export class ShowcaseLanguageError extends Error {
 }
 
 /**
- * Language detection from video name. Returns null when no known language appears in it.
+ * Language detection from video name, ignoring case ("GERMAN", "german" and "German" all match).
+ * The first entry whose spellings appear in the name wins. Returns null when none appears.
  */
+const LANGUAGE_NAME_SPELLINGS: Array<[string, string[]]> = [
+  ['English', ['english', 'foundations of compassion refuge sept 12 2012']],
+  ['Portuguese', ['portuguese', 'portugese']],
+  ['Spanish', ['spanish']],
+  ['Italian', ['italian', 'itailan']],
+  ['German', ['german']],
+  ['Czech', ['czech']],
+  ['French', ['french']],
+  ['Chinese', ['chinese', 'mandarin', 'cantonese']],
+];
+
 function detectLanguage(name: string): string | null {
-  if (name.includes('English') || name.includes('Foundations of Compassion Refuge Sept 12 2012')) {
-    return 'English';
-  } else if (name.includes('Portuguese') || name.includes('Portugese')) {
-    return 'Portuguese';
-  } else if (name.includes('Spanish')) {
-    return 'Spanish';
-  } else if (name.includes('Italian') || name.includes('Itailan')) {
-    return 'Italian';
-  } else if (name.includes('German')) {
-    return 'German';
-  } else if (name.includes('Czech')) {
-    return 'Czech';
-  } else if (name.includes('French')) {
-    return 'French';
-  } else if (name.includes('Chinese') || name.includes('Mandarin') || name.includes('Cantonese')) {
-    return 'Chinese';
+  const folded = String(name ?? '').toLowerCase();
+  for (const [language, spellings] of LANGUAGE_NAME_SPELLINGS) {
+    if (spellings.some((spelling) => folded.includes(spelling))) return language;
   }
   return null;
 }
