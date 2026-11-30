@@ -941,14 +941,34 @@ const HomeContent = () => {
     /**
      * A video entry tagged with `retreats` (whichRetreatsConfig keys) is only for students
      * registered for at least one of those retreats. Untagged entries are for everyone.
+     * `accessAid` is the event whose offering granted media access: the event itself, or its
+     * offering companion. A companion's retreats have their own keys (e.g. vajrayana1/vajrayana2
+     * vs vajrayana), so for companion access retreats are matched by their whichRetreatsConfig pool.
      * Presentation only, like the offering check: the ids are in the event record.
      */
-    const videoEntryVisibleToStudent = (entry: any, eventAid: string): boolean => {
+    const videoEntryVisibleToStudent = (entry: any, parentEvent: any, accessAid?: string | false): boolean => {
         const retreats = entry?.retreats;
         if (!Array.isArray(retreats) || retreats.length === 0) return true;
-        const program = student?.programs?.[eventAid];
+
+        const programAid = accessAid || parentEvent?.aid;
+        const program = student?.programs?.[programAid];
         if (!program || program.withdrawn) return false;
-        return retreats.some((key: string) => Boolean(program.whichRetreats?.[key]));
+        const registered = Object.keys(program.whichRetreats || {}).filter((key) => Boolean(program.whichRetreats[key]));
+
+        if (programAid === parentEvent?.aid) {
+            return retreats.some((key: string) => registered.includes(key));
+        }
+
+        // Companion access: a companion event without retreats covers the whole event
+        const companionConfig = events.find((ev: any) => ev?.aid === programAid)?.config?.whichRetreatsConfig;
+        if (!companionConfig) return true;
+        const entryPools = retreats
+            .map((key: string) => parentEvent?.config?.whichRetreatsConfig?.[key]?.pool)
+            .filter(Boolean);
+        return registered.some((key) => {
+            const pool = companionConfig[key]?.pool;
+            return Boolean(pool) && entryPools.includes(pool);
+        });
     };
 
     const onVideoToggle = (videoKey: string) => {
@@ -1658,7 +1678,7 @@ const HomeContent = () => {
 
         // Check if offering is complete
         let offeringComplete = false;
-        let offeringCompleteAID = false;
+        let offeringCompleteAID: string | false = false;
 
         if (el.parentEvent.config.eligibleOnlyMediaAccess) {
             offeringComplete = true;
@@ -1772,7 +1792,7 @@ const HomeContent = () => {
             return (
                 <>
                     {orderVideoEntriesByRetreat(el.subEvent.embeddedVideoList, el.parentEvent.config?.whichRetreatsConfig).map(({ entry: vid, index }) => (
-                        !videoEntryVisibleToStudent(vid, el.parentEvent.aid) ? null :
+                        !videoEntryVisibleToStudent(vid, el.parentEvent, offeringCompleteAID) ? null :
                         <EmbeddedVideo
                             key={`${el.key}-video-${index}`}
                             videoKey={`${el.key}-video-${index}`}
