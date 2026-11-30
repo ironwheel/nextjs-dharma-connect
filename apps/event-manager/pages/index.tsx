@@ -2230,9 +2230,18 @@ const Home = () => {
                 while (embeddedVideoList.length <= index) {
                     embeddedVideoList.push({});
                 }
-                embeddedVideoList[index] = retreatTag.length > 0
-                    ? { retreats: retreatTag, ...(videoList as Record<string, string>) }
-                    : (videoList as Record<string, string>);
+                // Reprocessing replaces the language videos but keeps the entry's title/description
+                // prompt names and password, so text already entered for this video stays attached
+                const previous = (embeddedVideoList[index] || {}) as Record<string, any>;
+                const kept: Record<string, any> = {};
+                for (const key of ['title', 'description', 'password']) {
+                    if (previous[key] !== undefined) kept[key] = previous[key];
+                }
+                embeddedVideoList[index] = {
+                    ...kept,
+                    ...(retreatTag.length > 0 ? { retreats: retreatTag } : {}),
+                    ...(videoList as Record<string, string>),
+                };
                 videoIds = Object.values(videoList as Record<string, string>);
             }
 
