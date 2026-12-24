@@ -9,8 +9,10 @@ function getCheckEligibility(context: ScriptContext) {
     return context.checkEligibility ?? checkEligibility;
 }
 
-// Look up prompt text: event-specific first, then default (language or 'universal'), then
-// decorated fallback. Uses student.writtenLangPref for language (default "English").
+// Look up prompt text: event-specific first, then default (language or 'universal'), in the
+// student's writtenLangPref (default "English"). When neither exists in that language, the same
+// two lookups are repeated in English, so a missing translation shows English text rather than
+// the decorated '-unknown' key.
 // Expects context.prompts as array of { prompt, language, text } (or object values treated as list).
 export function promptLookup(context: ScriptContext, key: string): string {
     const list = Array.isArray(context.prompts)
@@ -24,28 +26,16 @@ export function promptLookup(context: ScriptContext, key: string): string {
         return promptLookup(context, 'title');
     }
 
-    // Aid-specific: prompt === eventCode + '-' + key, language match
-    for (let i = 0; i < list.length; i++) {
-        const item = list[i];
-        if (!item || typeof item !== 'object') continue;
-        const promptName = item.prompt;
-        const itemLang = item.language;
-        const text = item.text;
-        if (promptName === eventCode + '-' + key && itemLang === language && typeof text === 'string') {
-            return text;
-        }
-    }
+    const findText = (promptName: string, languages: string[]): string | undefined => {
+        const item: any = list.find((it: any) =>
+            it && typeof it === 'object' &&
+            it.prompt === promptName && languages.includes(it.language) && typeof it.text === 'string');
+        return item?.text;
+    };
 
-    // Default: prompt === 'default-' + key, language or 'universal'
-    for (let i = 0; i < list.length; i++) {
-        const item = list[i];
-        if (!item || typeof item !== 'object') continue;
-        const promptName = item.prompt;
-        const itemLang = item.language;
-        const text = item.text;
-        if (promptName === 'default-' + key && (itemLang === language || itemLang === 'universal') && typeof text === 'string') {
-            return text;
-        }
+    for (const lang of language === 'English' ? ['English'] : [language, 'English']) {
+        const text = findText(eventCode + '-' + key, [lang]) ?? findText('default-' + key, [lang, 'universal']);
+        if (text !== undefined) return text;
     }
 
     return eventCode + '-' + key + '-' + language + '-unknown';

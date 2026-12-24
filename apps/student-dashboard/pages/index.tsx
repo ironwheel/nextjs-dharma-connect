@@ -45,7 +45,7 @@ import {
 
 // Import API actions
 import { applyEmailConditionals } from '../components/emailConditionals';
-import { findZoomLinkInEmailHtml } from '../components/emailLinks';
+import { findZoomLinkInEmailHtml, rewriteRegistrationLinks } from '../components/emailLinks';
 import { api, getAllTableItems, getAllTableItemsFiltered, getTableItem, updateTableItem, queryGetTableItems, authGetRegistrationLink } from 'sharedFrontend';
 
 // Import MantraCount component
@@ -1355,6 +1355,7 @@ const HomeContent = () => {
                         // - Dashboard auth flow uses `hash` for student-dashboard host
                         // - Registration links require the register app hash (server-generated)
                         let regAppHash: string | null = null;
+                        let regAppLink = '#';
                         try {
                             if (el?.parentEvent?.config?.reglinkv2 && pid && hash) {
                                 const linkOrRedirect = await authGetRegistrationLink(
@@ -1366,6 +1367,7 @@ const HomeContent = () => {
                                 if (!(linkOrRedirect && typeof linkOrRedirect === 'object' && 'redirected' in linkOrRedirect)) {
                                     const url = new URL(String(linkOrRedirect));
                                     regAppHash = url.searchParams.get('hash');
+                                    regAppLink = appendCallbackParam(String(linkOrRedirect));
                                 }
                             }
                         } catch (e) {
@@ -1442,6 +1444,13 @@ const HomeContent = () => {
                                 // Fail soft: remove the macro so it doesn't show raw tokens to the user
                                 pageData = pageData.replace(retreatsMacroRe, '');
                             }
+                        }
+
+                        // Emails written before the event moved to registration v2 carry v1 links.
+                        // As with regLink below, never leave a v1 link for these events: use an
+                        // inert '#' if the server link is unavailable.
+                        if (el?.parentEvent?.config?.reglinkv2) {
+                            pageData = rewriteRegistrationLinks(pageData, aidString, regAppLink);
                         }
 
                         pageData = pageData.replace(/\|\|name\|\|/g, fullName);
