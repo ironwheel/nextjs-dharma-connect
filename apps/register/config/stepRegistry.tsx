@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScriptStep, StepConditionConfig, ScriptContext } from '../components/script/types';
-import { promptLookup, isInPool } from '../components/script/StepComponents';
+import { promptLookup, isInPool, isBlankAnswer, VOW_DETAILS, REFERENCE_FIELDS } from '../components/script/StepComponents';
 import { shouldShowVideoIntroduction } from '../lib/videoDashboard';
 import {
     RenderIntroduction,
@@ -10,6 +10,15 @@ import {
     RenderJoin,
     RenderMotivation,
     RenderExperience,
+    RenderExperienceMeditation,
+    RenderExperienceBuddhism,
+    RenderRefugeVow,
+    RenderPreRefugeVow,
+    RenderRefugeSupplication,
+    RenderRefugeReminder,
+    RenderBodhiVow,
+    RenderBodhiSupplication,
+    RenderReferences,
     RenderOath,
     RenderLocation,
     RenderWhichRetreats,
@@ -44,6 +53,23 @@ import {
     RenderSave,
     RenderRegister,
 } from '../components/script/StepComponents';
+
+/** The student's answers for the current event. */
+const eventProgram = (context: ScriptContext): Record<string, any> =>
+    context.student?.programs?.[context.event?.aid] || {};
+
+const hasTakenVow = (context: ScriptContext, vow: 'refuge' | 'bodhisattva'): boolean =>
+    context.student?.practice?.[`${vow}VowTaken`] === true;
+
+/** Vow question must be answered; a yes also needs the preceptor, place and year. */
+const validateVow = (context: ScriptContext, vow: 'refuge' | 'bodhisattva'): string | null => {
+    const practice = context.student?.practice || {};
+    if (typeof practice[`${vow}VowTaken`] !== 'boolean') return promptLookup(context, 'yesNoRequired');
+    if (!hasTakenVow(context, vow)) return null;
+    return VOW_DETAILS.some((detail) => isBlankAnswer(practice[`${vow}${detail}`]))
+        ? promptLookup(context, 'vowDetailsRequired')
+        : null;
+};
 
 // Registry mapping step keys to their definition template.
 // Use showWhen to show a step only when a previous answer matches (e.g. fieldEquals for yes/no,
@@ -668,15 +694,94 @@ export const stepRegistry: Record<string, ScriptStep> = {
         field: 'student.programs',
         promptKey: 'oath'
     },
+    'experienceMeditation': {
+        id: 'experienceMeditation',
+        type: 'custom',
+        component: RenderExperienceMeditation as any,
+        field: 'student.programs',
+        promptKey: 'experienceMeditation',
+        validation: (_value: any, context: ScriptContext): string | null =>
+            isBlankAnswer(eventProgram(context).experienceMeditation) ? promptLookup(context, 'experienceMeditationRequired') : null,
+    },
     'experienceBuddhism': {
         id: 'experienceBuddhism',
-        type: 'radio',
-        field: 'student.experience.buddhism',
-        options: [
-            { label: 'Yes', value: true },
-            { label: 'No', value: false }
-        ],
-        promptKey: 'experienceBuddhism'
+        type: 'custom',
+        component: RenderExperienceBuddhism as any,
+        field: 'student.programs',
+        promptKey: 'experienceBuddhism',
+        validation: (_value: any, context: ScriptContext): string | null =>
+            isBlankAnswer(eventProgram(context).experienceBuddhism) ? promptLookup(context, 'experienceRequired') : null,
+    },
+    'refugeVow': {
+        id: 'refugeVow',
+        type: 'custom',
+        component: RenderRefugeVow as any,
+        field: 'student.practice',
+        promptKey: 'refugeVowTaken',
+        validation: (_value: any, context: ScriptContext): string | null =>
+            validateVow(context, 'refuge'),
+    },
+    // Students without refuge are asked about the pre-refuge event and their personal supplication;
+    // those who already have it only see the reminder about retaking refuge.
+    'preRefugeVow': {
+        id: 'preRefugeVow',
+        type: 'custom',
+        component: RenderPreRefugeVow as any,
+        field: 'student.programs',
+        promptKey: 'preRefuge',
+        condition: (context: ScriptContext) => !hasTakenVow(context, 'refuge'),
+        validation: (_value: any, context: ScriptContext): string | null =>
+            typeof eventProgram(context).preRefuge !== 'boolean' ? promptLookup(context, 'yesNoRequired') : null,
+    },
+    'refugeSupplication': {
+        id: 'refugeSupplication',
+        type: 'custom',
+        component: RenderRefugeSupplication as any,
+        field: 'student.programs',
+        promptKey: 'personalRefugeSupplication',
+        condition: (context: ScriptContext) => !hasTakenVow(context, 'refuge'),
+        validation: (_value: any, context: ScriptContext): string | null =>
+            eventProgram(context).personalRefugeSupplication !== true ? promptLookup(context, 'agreeRequired') : null,
+    },
+    'refugeReminder': {
+        id: 'refugeReminder',
+        type: 'custom',
+        component: RenderRefugeReminder as any,
+        field: 'student.programs',
+        promptKey: 'retakeRefugeReminder',
+        condition: (context: ScriptContext) => hasTakenVow(context, 'refuge'),
+        validation: (_value: any, context: ScriptContext): string | null =>
+            eventProgram(context).retakeRefugeReminder !== true ? promptLookup(context, 'agreeRequired') : null,
+    },
+    'bodhiVow': {
+        id: 'bodhiVow',
+        type: 'custom',
+        component: RenderBodhiVow as any,
+        field: 'student.practice',
+        promptKey: 'bodhisattvaVowTaken',
+        validation: (_value: any, context: ScriptContext): string | null =>
+            validateVow(context, 'bodhisattva'),
+    },
+    'bodhiSupplication': {
+        id: 'bodhiSupplication',
+        type: 'custom',
+        component: RenderBodhiSupplication as any,
+        field: 'student.programs',
+        promptKey: 'supplicateForBodhisattvaVow',
+        condition: (context: ScriptContext) => !hasTakenVow(context, 'bodhisattva'),
+        validation: (_value: any, context: ScriptContext): string | null =>
+            typeof eventProgram(context).supplicateForBodhisattvaVow !== 'boolean' ? promptLookup(context, 'yesNoRequired') : null,
+    },
+    // Not asked of students already known through an earlier refuge event or the oath.
+    'references': {
+        id: 'references',
+        type: 'custom',
+        component: RenderReferences as any,
+        field: 'student',
+        promptKey: 'references',
+        condition: (context: ScriptContext) => !isInPool(context, 'refuge-or-oath'),
+        validation: (_value: any, context: ScriptContext): string | null =>
+            REFERENCE_FIELDS.some((field) => isBlankAnswer(context.student?.[field])) ? promptLookup(context, 'referencesRequired') : null,
     },
 };
 
