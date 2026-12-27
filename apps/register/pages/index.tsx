@@ -55,6 +55,7 @@ function getStepStorageRows(stepId: string, eventCode: string): Array<{ scriptSt
     const rows: Record<string, Array<{ scriptStep: string; displayPath: string; storagePath: string | null }>> = {
         introduction: [{ scriptStep: 'introduction', displayPath: '(no data stored)', storagePath: null }],
         writtenTranslation: [{ scriptStep: 'writtenTranslation', displayPath: 'student.writtenLangPref', storagePath: 'writtenLangPref' }],
+        spokenTranslation: [{ scriptStep: 'spokenTranslation', displayPath: 'student.spokenLangPref', storagePath: 'spokenLangPref' }],
         location: [
             { scriptStep: 'location', displayPath: 'student.country', storagePath: 'country' },
             { scriptStep: 'location', displayPath: 'student.stateProvince', storagePath: 'stateProvince' },
@@ -94,6 +95,27 @@ function getStepStorageRows(stepId: string, eventCode: string): Array<{ scriptSt
         visibleSignature: [{ scriptStep: 'visibleSignature', displayPath: `${ev}.visible`, storagePath: `programs.${eventCode}.visible` }],
         socialMedia: [{ scriptStep: 'socialMedia', displayPath: `${ev}.socialMedia`, storagePath: `programs.${eventCode}.socialMedia` }],
         selfCare: [{ scriptStep: 'selfCare', displayPath: `${ev}.selfCare`, storagePath: `programs.${eventCode}.selfCare` }],
+        experienceMeditation: [{ scriptStep: 'experienceMeditation', displayPath: `${ev}.experienceMeditation`, storagePath: `programs.${eventCode}.experienceMeditation` }],
+        experienceBuddhism: [{ scriptStep: 'experienceBuddhism', displayPath: `${ev}.experienceBuddhism`, storagePath: `programs.${eventCode}.experienceBuddhism` }],
+        refugeVow: ['VowTaken', 'VowPreceptor', 'VowPlace', 'VowYear'].map((detail) => (
+            { scriptStep: 'refugeVow', displayPath: `student.practice.refuge${detail}`, storagePath: `practice.refuge${detail}` }
+        )),
+        preRefugeVow: [{ scriptStep: 'preRefugeVow', displayPath: `${ev}.preRefuge`, storagePath: `programs.${eventCode}.preRefuge` }],
+        refugeSupplication: [{ scriptStep: 'refugeSupplication', displayPath: `${ev}.personalRefugeSupplication`, storagePath: `programs.${eventCode}.personalRefugeSupplication` }],
+        refugeReminder: [{ scriptStep: 'refugeReminder', displayPath: `${ev}.retakeRefugeReminder`, storagePath: `programs.${eventCode}.retakeRefugeReminder` }],
+        bodhiVow: ['VowTaken', 'VowPreceptor', 'VowPlace', 'VowYear'].map((detail) => (
+            { scriptStep: 'bodhiVow', displayPath: `student.practice.bodhisattva${detail}`, storagePath: `practice.bodhisattva${detail}` }
+        )),
+        bodhiSupplication: [{ scriptStep: 'bodhiSupplication', displayPath: `${ev}.supplicateForBodhisattvaVow`, storagePath: `programs.${eventCode}.supplicateForBodhisattvaVow` }],
+        motivation: [{ scriptStep: 'motivation', displayPath: `${ev}.motivation`, storagePath: `programs.${eventCode}.motivation` }],
+        references: ['ref1Name', 'ref1EMail', 'ref2Name', 'ref2EMail'].map((field) => (
+            { scriptStep: 'references', displayPath: `student.${field}`, storagePath: field }
+        )),
+        shareEmail: [{ scriptStep: 'shareEmail', displayPath: `${ev}.shareEmail`, storagePath: `programs.${eventCode}.shareEmail` }],
+        supplication: [
+            { scriptStep: 'supplication', displayPath: `${ev}.join`, storagePath: `programs.${eventCode}.join` },
+            { scriptStep: 'supplication', displayPath: `${ev}.visible`, storagePath: `programs.${eventCode}.visible` },
+        ],
         save: [
             { scriptStep: 'save', displayPath: `${ev}.join`, storagePath: `programs.${eventCode}.join` },
             { scriptStep: 'save', displayPath: `${ev}.submitCount`, storagePath: `programs.${eventCode}.submitCount` },

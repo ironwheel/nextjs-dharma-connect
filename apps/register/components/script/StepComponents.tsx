@@ -391,6 +391,116 @@ export const RenderExperience: React.FC<{ context: ScriptContext, engineOnChange
 };
 
 
+// --- Opening-phase steps (experience, vows, references) ---
+
+/** True when a stored answer is missing. Older records use "(none)" as a placeholder for "not given". */
+export function isBlankAnswer(value: unknown): boolean {
+    const text = typeof value === 'string' ? value.trim() : value;
+    return text === undefined || text === null || text === '' || text === '(none)';
+}
+
+type StepProps = { context: ScriptContext; engineOnChange: (path: string, val: any) => void };
+
+/** Free-text answer stored on the student's record for this event; placeholder text comes from `<field>Placeholder`. */
+const ProgramTextArea = ({ context, engineOnChange, field }: StepProps & { field: string }) => {
+    const eventCode = context.event.aid;
+    const value = context.student.programs?.[eventCode]?.[field];
+
+    return (
+        <div className="mb-4">
+            <textarea
+                className="w-full p-2 rounded bg-reg-input border border-reg-border focus:border-reg-focus-ring text-reg-text placeholder-reg h-32"
+                value={isBlankAnswer(value) ? '' : value}
+                placeholder={promptLookup(context, `${field}Placeholder`)}
+                onChange={(e) => engineOnChange(`student.programs.${eventCode}.${field}`, e.target.value)}
+            />
+        </div>
+    );
+};
+
+export const RenderExperienceMeditation: React.FC<StepProps> = (props) => <ProgramTextArea {...props} field="experienceMeditation" />;
+export const RenderExperienceBuddhism: React.FC<StepProps> = (props) => <ProgramTextArea {...props} field="experienceBuddhism" />;
+
+/** The three details asked for once a student says they have taken a vow, as suffixes on `practice.<vow>`. */
+export const VOW_DETAILS = ['VowPreceptor', 'VowPlace', 'VowYear'] as const;
+
+/** "Have you taken this vow?" plus, when the answer is yes, who gave it, where, and what year. */
+const RenderVow = ({ context, engineOnChange, vow }: StepProps & { vow: 'refuge' | 'bodhisattva' }) => {
+    const practice = context.student?.practice || {};
+
+    return (
+        <div className="space-y-4">
+            <RadioYesNo context={context} path={`student.practice.${vow}VowTaken`} label="" engineOnChange={engineOnChange} />
+            {practice[`${vow}VowTaken`] === true && VOW_DETAILS.map((detail) => {
+                const field = `${vow}${detail}`;
+                return (
+                    <InputField
+                        key={field}
+                        label={promptLookup(context, field)}
+                        value={isBlankAnswer(practice[field]) ? '' : practice[field]}
+                        placeholder={promptLookup(context, detail.charAt(0).toLowerCase() + detail.slice(1))}
+                        onChange={(v: string) => engineOnChange(`student.practice.${field}`, v)}
+                    />
+                );
+            })}
+        </div>
+    );
+};
+
+export const RenderRefugeVow: React.FC<StepProps> = (props) => <RenderVow {...props} vow="refuge" />;
+export const RenderBodhiVow: React.FC<StepProps> = (props) => <RenderVow {...props} vow="bodhisattva" />;
+
+export const RenderPreRefugeVow: React.FC<StepProps> = ({ context, engineOnChange }) => (
+    <RadioYesNo context={context} path={`student.programs.${context.event?.aid}.preRefuge`} label="" engineOnChange={engineOnChange} />
+);
+export const RenderBodhiSupplication: React.FC<StepProps> = ({ context, engineOnChange }) => (
+    <RadioYesNo context={context} path={`student.programs.${context.event?.aid}.supplicateForBodhisattvaVow`} label="" engineOnChange={engineOnChange} />
+);
+
+/** Single "OK" checkbox acknowledging the step title. */
+const ProgramAcknowledge = ({ context, engineOnChange, field }: StepProps & { field: string }) => {
+    const eventCode = context.event?.aid;
+
+    return (
+        <div className="mb-2">
+            <label className="flex items-center text-reg-muted">
+                <input
+                    type="checkbox"
+                    className="mr-2 rounded text-reg-accent"
+                    checked={context.student?.programs?.[eventCode]?.[field] === true}
+                    onChange={(e) => engineOnChange(`student.programs.${eventCode}.${field}`, e.target.checked)}
+                />
+                <span>{promptLookup(context, 'ok')}</span>
+            </label>
+        </div>
+    );
+};
+
+export const RenderRefugeSupplication: React.FC<StepProps> = (props) => <ProgramAcknowledge {...props} field="personalRefugeSupplication" />;
+export const RenderRefugeReminder: React.FC<StepProps> = (props) => <ProgramAcknowledge {...props} field="retakeRefugeReminder" />;
+
+/** Reference fields, stored at the top level of the student record. */
+export const REFERENCE_FIELDS = ['ref1Name', 'ref1EMail', 'ref2Name', 'ref2EMail'] as const;
+
+export const RenderReferences: React.FC<StepProps> = ({ context, engineOnChange }) => (
+    <div className="space-y-4">
+        {(['ref1', 'ref2'] as const).map((ref) => (
+            <div key={ref}>
+                <p className="text-sm font-medium mb-2 text-reg-muted">{promptLookup(context, `${ref}Prompt`)}</p>
+                {REFERENCE_FIELDS.filter((field) => field.startsWith(ref)).map((field) => (
+                    <InputField
+                        key={field}
+                        type={field.endsWith('EMail') ? 'email' : 'text'}
+                        value={isBlankAnswer(context.student?.[field]) ? '' : context.student[field]}
+                        placeholder={promptLookup(context, `${field}Placeholder`)}
+                        onChange={(v: string) => engineOnChange(`student.${field}`, v)}
+                    />
+                ))}
+            </div>
+        ))}
+    </div>
+);
+
 export const RenderOath: React.FC<{ context: ScriptContext, engineOnChange: (path: string, val: any) => void }> = ({ context, engineOnChange }) => {
     const eventCode = context.event.aid;
     const oath = context.student.programs?.[eventCode]?.oath;
