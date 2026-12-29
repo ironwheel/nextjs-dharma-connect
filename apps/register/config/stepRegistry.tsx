@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScriptStep, StepConditionConfig, ScriptContext } from '../components/script/types';
-import { promptLookup, isInPool, isBlankAnswer, VOW_DETAILS, REFERENCE_FIELDS } from '../components/script/StepComponents';
+import { promptLookup, isInPool, isBlankAnswer, validateLocation, VOW_DETAILS, REFERENCE_FIELDS } from '../components/script/StepComponents';
 import { shouldShowVideoIntroduction } from '../lib/videoDashboard';
 import {
     RenderIntroduction,
@@ -111,6 +111,15 @@ export const stepRegistry: Record<string, ScriptStep> = {
         component: RenderLocation as any,
         field: 'student',
         promptKey: 'location'
+    },
+    // Same questions as 'location', for scripts where the student may not skip them.
+    'locationRequired': {
+        id: 'locationRequired',
+        type: 'custom',
+        component: RenderLocation as any,
+        field: 'student',
+        promptKey: 'location',
+        validation: (_value: any, context: ScriptContext): string | null => validateLocation(context),
     },
     'whichRetreats': {
         id: 'whichRetreats',
@@ -694,12 +703,15 @@ export const stepRegistry: Record<string, ScriptStep> = {
         field: 'student.programs',
         promptKey: 'oath'
     },
+    // The two experience questions and the references are only for students who are not already known
+    // to us, i.e. not in the refuge-or-oath pool.
     'experienceMeditation': {
         id: 'experienceMeditation',
         type: 'custom',
         component: RenderExperienceMeditation as any,
         field: 'student.programs',
         promptKey: 'experienceMeditation',
+        condition: (context: ScriptContext) => !isInPool(context, 'refuge-or-oath'),
         validation: (_value: any, context: ScriptContext): string | null =>
             isBlankAnswer(eventProgram(context).experienceMeditation) ? promptLookup(context, 'experienceMeditationRequired') : null,
     },
@@ -709,6 +721,7 @@ export const stepRegistry: Record<string, ScriptStep> = {
         component: RenderExperienceBuddhism as any,
         field: 'student.programs',
         promptKey: 'experienceBuddhism',
+        condition: (context: ScriptContext) => !isInPool(context, 'refuge-or-oath'),
         validation: (_value: any, context: ScriptContext): string | null =>
             isBlankAnswer(eventProgram(context).experienceBuddhism) ? promptLookup(context, 'experienceRequired') : null,
     },

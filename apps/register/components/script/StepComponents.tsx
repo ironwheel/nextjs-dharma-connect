@@ -244,13 +244,21 @@ function renderHtmlPromptWithCoordMacros(context: ScriptContext, promptKey: stri
     const coordEmail = context.event?.config?.coordEmailAmericas ?? '';
     const coordEmailHref = coordEmail ? `mailto:${coordEmail.replace(/"/g, '&quot;').replace(/&/g, '&amp;')}` : '';
     const coordEmailText = coordEmail ? coordEmail.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : '';
+    // ||salutation|| is the 'salutation' prompt ("Dear ||name||,") with the student's name, which is
+    // student-entered and so escaped. Replacer functions keep any $ in the name literal.
+    if (text.includes('||salutation||')) {
+        const name = [context.student?.first, context.student?.last].filter(Boolean).join(' ')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const salutation = promptLookup(context, 'salutation').replace(/\|\|name\|\|/g, () => name);
+        text = text.replace(/\|\|salutation\|\|/g, () => salutation);
+    }
     text = text.replace(/\|\|title\|\|/g, title);
     text = text.replace(/\|\|coord-email-href\|\|/g, coordEmailHref);
     text = text.replace(/\|\|coord-email\|\|/g, coordEmailText);
     return text;
 }
 
-// --- Introduction (first step; prompt 'introduction' with HTML; macros: ||title||, ||coord-email-href||, ||coord-email||) ---
+// --- Introduction (first step; prompt 'introduction' with HTML; macros: ||salutation||, ||title||, ||coord-email-href||, ||coord-email||) ---
 // Use ||coord-email-href|| in href (e.g. <a href="||coord-email-href||">) and ||coord-email|| for link text.
 export const RenderIntroduction: React.FC<{ context: ScriptContext; engineOnChange: (path: string, val: any) => void }> = ({ context }) => {
     const text = renderHtmlPromptWithCoordMacros(context, 'introduction');
@@ -525,6 +533,16 @@ export const RenderOath: React.FC<{ context: ScriptContext, engineOnChange: (pat
 const COUNTRIES = ["Australia", "Austria", "Belgium", "Brazil", "Czechia", "Canada", "Chile", "China", "Columbia", "Denmark", "France", "Finland", "Germany", "Guatemala", "Hungary", "Iceland", "Ireland", "India", "Israel", "Italy", "Laos", "Mexico", "Nepal", "Netherlands", "New Zealand", "Poland", "Portugal", "Russia", "Spain", "Sweden", "Switzerland", "Taiwan", "Thailand", "Ukraine", "United Kingdom", "United States", "Other"];
 const US_STATES = ["Alaska", "Alabama", "Arkansas", "Arizona", "California", "Colorado", "Connecticut", "District of Columbia", "Delaware", "Florida", "Georgia", "Hawaii", "Iowa", "Idaho", "Illinois", "Indiana", "Kansas", "Kentucky", "Louisiana", "Massachusetts", "Maryland", "Maine", "Michigan", "Minnesota", "Missouri", "Mississippi", "Montana", "North Carolina", "North Dakota", "Nebraska", "New Hampshire", "New Jersey", "New Mexico", "Nevada", "New York", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Puerto Rico", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Virginia", "Vermont", "Washington", "Wisconsin", "West Virginia", "Wyoming"];
 const CANADA_PROVINCES = ["Alberta", "British Columbia", "Manitoba", "New Brunswick", "Newfoundland and Labrador", "Northwest Territories", "Nova Scotia", "Nunavut", "Ontario", "Prince Edward Island", "Quebec", "Saskatchewan", "Yukon"];
+
+/** For the locationRequired step: the prompt for the first missing part of the location, or null when complete.
+ *  Values that are not in the dropdowns count as missing, because the dropdown shows them as unselected. */
+export function validateLocation(context: ScriptContext): string | null {
+    const s = context.student || {};
+    if (!COUNTRIES.includes(s.country)) return promptLookup(context, 'selectCountry');
+    const regions = s.country === 'United States' ? US_STATES : s.country === 'Canada' ? CANADA_PROVINCES : null;
+    if (regions && !regions.includes(s.stateProvince ?? s.state)) return promptLookup(context, 'selectStateProvince');
+    return isBlankAnswer(s.city) ? promptLookup(context, 'enterCity') : null;
+}
 
 export const RenderLocation: React.FC<{ context: ScriptContext; engineOnChange: (path: string, val: any) => void }> = ({ context, engineOnChange }) => {
     const s = context.student || {};
