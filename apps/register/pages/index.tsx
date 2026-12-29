@@ -61,6 +61,11 @@ function getStepStorageRows(stepId: string, eventCode: string): Array<{ scriptSt
             { scriptStep: 'location', displayPath: 'student.stateProvince', storagePath: 'stateProvince' },
             { scriptStep: 'location', displayPath: 'student.city', storagePath: 'city' },
         ],
+        locationRequired: [
+            { scriptStep: 'locationRequired', displayPath: 'student.country', storagePath: 'country' },
+            { scriptStep: 'locationRequired', displayPath: 'student.stateProvince', storagePath: 'stateProvince' },
+            { scriptStep: 'locationRequired', displayPath: 'student.city', storagePath: 'city' },
+        ],
         whichRetreats: [{ scriptStep: 'whichRetreats', displayPath: `${ev}.whichRetreats`, storagePath: `programs.${eventCode}.whichRetreats` }],
         preferenceNecessity: [{ scriptStep: 'preferenceNecessity', displayPath: `${ev}.prefNec`, storagePath: `programs.${eventCode}.prefNec` }],
         vyOnlineSeries: [{ scriptStep: 'vyOnlineSeries', displayPath: `${ev}.vyOnlineSeries`, storagePath: `programs.${eventCode}.vyOnlineSeries` }],
