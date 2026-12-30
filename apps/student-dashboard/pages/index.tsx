@@ -76,16 +76,14 @@ let displayControl: { [key: string]: boolean } = {
     'video': false,
     'audio': false,
     'mantra': false,
-    'schedule': false,
     'schedule2027': false
 };
 /**
- * Teaching schedule sections, shown top to bottom. Both years appear together until the
- * last event of the older year completes; then delete that year's entry here (the
- * displayControl key above can go with it) and only the newer schedule remains.
+ * Teaching schedule sections, shown top to bottom. When two years overlap, list both here
+ * until the last event of the older year completes; then delete that year's entry (and its
+ * displayControl key above) and only the newer schedule remains.
  */
 const SCHEDULES = [
-    { control: 'schedule', titlePrompt: 'controlTitleSchedule', contentPrompt: 'schedule' },
     { control: 'schedule2027', titlePrompt: 'controlTitleSchedule2027', contentPrompt: 'schedule2027' },
 ];
 /**
@@ -95,6 +93,13 @@ const SCHEDULES = [
  */
 const CONTROL_TAGS = new Set(['control', 'control-video', 'control-audio']);
 const SUB_CONTROL_TAGS = new Set(['control-video', 'control-audio']);
+/**
+ * Years whose Video and Audio Recording Library sub-sections are always listed, even
+ * before any recording exists for them (the sub-section is then simply empty). Add the
+ * coming year here ahead of its first event, along with its controlTitleVideos<year> and
+ * controlTitleAudio<year> prompts; once a year has recordings it no longer needs listing.
+ */
+const ALWAYS_LISTED_MEDIA_YEARS = ['2027'];
 let displayVideoControl: { [key: string]: boolean } = {};
 let displayAudioControl: { [key: string]: boolean } = {};
 let pusherChannels: any = false;
@@ -1246,6 +1251,12 @@ const HomeContent = () => {
                 }
             }
         }
+
+        // Years that must appear in the libraries before they have any recording.
+        ALWAYS_LISTED_MEDIA_YEARS.forEach(year => {
+            if (!videoListByYear[year]) videoListByYear[year] = [];
+            if (!audioListByYear[year]) audioListByYear[year] = [];
+        });
 
         // Sort all lists
         eventList.sort(compareDates);
