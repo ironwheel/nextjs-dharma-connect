@@ -70,6 +70,8 @@ const tables = [
     { resource: 'eligibility-cache', envVar: 'DYNAMODB_TABLE_ELIGIBILITY_CACHE' },
     { resource: 'mantra-count', envVar: 'DYNAMODB_TABLE_MANTRA_COUNT' },
     { resource: 'mantra-config', envVar: 'DYNAMODB_TABLE_MANTRA_CONFIG' },
+    { resource: 'mantra-count-legacy', envVar: 'DYNAMODB_TABLE_MANTRA_COUNT_LEGACY' },
+    { resource: 'mantra-totals', envVar: 'DYNAMODB_TABLE_MANTRA_TOTALS' },
     { resource: 'sd-prompts-cache', envVar: 'DYNAMODB_TABLE_PROMPTS_CACHE' },
     { resource: 'refunds', envVar: 'DYNAMODB_TABLE_REFUNDS' },
     { resource: 'versions', envVar: 'DYNAMODB_TABLE_VERSIONS' },
@@ -181,6 +183,30 @@ function mapAppActionsToPermissions(appActions) {
                 break;
             case 'POST/stripe/refund':
                 // No AWS perms needed (handled by process but good to note)
+                break;
+
+            // Mantra accumulations combined across the current and legacy counters.
+            // The legacy table is reached only through these endpoints, never through /api/table,
+            // so its names and email addresses are never served to a browser.
+            case 'GET/mantra/totals':
+                try {
+                    const currentArn = getTableArn('mantra-count');
+                    const legacyArn = getTableArn('mantra-count-legacy');
+                    const totalsArn = getTableArn('mantra-totals');
+                    const configArn = getTableArn('config');
+                    scanTables.add(currentArn);
+                    scanTables.add(legacyArn);
+                    readTables.add(configArn);   // the curated link map (read-only)
+                    readTables.add(totalsArn);
+                    writeTables.add(totalsArn);  // the cached total this endpoint refreshes
+                } catch (e) { console.warn(e.message); }
+                break;
+            case 'GET/mantra/personal':
+                try {
+                    readTables.add(getTableArn('mantra-count'));
+                    readTables.add(getTableArn('mantra-count-legacy'));
+                    readTables.add(getTableArn('config'));
+                } catch (e) { console.warn(e.message); }
                 break;
 
             // Student Manager / Auth Actions

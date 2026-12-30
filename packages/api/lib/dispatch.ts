@@ -24,6 +24,7 @@ import { signInSummary, setSignInLimits } from './signInSettings';
 import { passkeyInviteSend, passkeyRegisterOptions, passkeyRegisterVerify, passkeyAuthOptions, passkeyAuthVerify, passkeyList, passkeyRevoke } from './passkeys';
 import { getUnsubscribeStatus, setUnsubscribe } from './unsubscribe';
 import { dispatchDeploy } from './versionInfo';
+import { getCombinedTotals, personalMergedCounts } from './mantra';
 
 /**
  * @async
@@ -1225,6 +1226,11 @@ export async function dispatch(
       const [unsubscribeAction] = rest;
       console.log("DISPATCH: subsystem:", subsystem, "action:", unsubscribeAction);
       return await dispatchUnsubscribe(unsubscribeAction, req, res);
+    case 'mantra':
+      // Mantra URLs: /api/mantra/[action] e.g. /api/mantra/totals
+      const [mantraAction] = rest;
+      console.log("DISPATCH: subsystem:", subsystem, "action:", mantraAction);
+      return await dispatchMantra(mantraAction, req, res);
     case 'deploy':
       // Deploy URLs: /api/deploy/[action] e.g. /api/deploy/version (the version badge)
       const [deployAction] = rest;
@@ -1232,6 +1238,59 @@ export async function dispatch(
       return await dispatchDeploy(deployAction, req, res);
     default:
       return res.status(404).json({ error: `Unknown subsystem: ${subsystem}` });
+  }
+}
+
+/**
+ * @async
+ * @function dispatchMantra
+ * @description Mantra accumulations combined across the current counter and the legacy counting
+ * site. Reads only; the counters themselves are written through the table endpoints. 'personal'
+ * acts solely on the request's own pid (x-user-id), so a session cannot reach another practitioner's
+ * counts, and neither action returns legacy names or email addresses.
+ * @param {string | undefined} action - 'totals' (GET) or 'personal' (GET).
+ * @param {NextApiRequest} req - The Next.js API request object.
+ * @param {NextApiResponse} res - The Next.js API response object.
+ * @returns {Promise<void>}
+ */
+async function dispatchMantra(
+  action: string | undefined,
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
+  const pid = req.headers['x-user-id'] as string;
+  const hash = req.headers['x-verification-hash'] as string;
+  if (!pid || !hash) {
+    return res.status(400).json({ error: 'Missing required authentication parameters' });
+  }
+
+  let oidcToken = req.headers['x-vercel-oidc-token'] as string;
+  if (!oidcToken && process.env.NODE_ENV === 'development') {
+    oidcToken = process.env.VERCEL_OIDC_TOKEN!;
+  }
+  const appRole = (req as any).userRole || process.env.DEFAULT_GUEST_ROLE_ARN!;
+
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  try {
+    switch (action) {
+      case 'totals': {
+        const totals = await getCombinedTotals(appRole, oidcToken);
+        return res.status(200).json(totals);
+      }
+      case 'personal': {
+        const merged = await personalMergedCounts(pid, appRole, oidcToken);
+        return res.status(200).json(merged || { counts: {}, base: {}, legacy: { max: {}, sum: {} }, legacyIds: [] });
+      }
+      default:
+        return res.status(404).json({ error: `Unknown mantra action: ${action}` });
+    }
+  } catch (error: any) {
+    console.error('DISPATCH: mantra error:', error);
+    return res.status(500).json({ error: error.message || 'Mantra request failed' });
   }
 }
 
