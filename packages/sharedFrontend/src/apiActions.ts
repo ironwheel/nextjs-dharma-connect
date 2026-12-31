@@ -747,6 +747,43 @@ export async function getUnsubscribeStatus(pid: string): Promise<UnsubscribeStat
 
 /**
  * @async
+ * @function getMantraCombinedTotals
+ * @description Community mantra totals, combining the current counter with the accumulations still
+ * held on the legacy counting site. The de-duplication happens server-side: the join needs a curated
+ * map that must not be exposed to a browser, and the legacy records carry names and email addresses.
+ * @param {string} pid - The participant ID.
+ * @param {string} hash - The verification hash.
+ * @returns {Promise<MantraCombinedTotals | RedirectedResponse>}
+ */
+export async function getMantraCombinedTotals(pid: string, hash: string): Promise<any> {
+    try {
+        return await api.get(`${API_BASE_URL}/mantra/totals`, pid, hash);
+    } catch (error: any) {
+        console.error('[API] getMantraCombinedTotals failed:', error);
+        throw new Error(error.message || 'Failed to get combined mantra totals');
+    }
+}
+
+/**
+ * @async
+ * @function getMantraPersonalCounts
+ * @description The caller's own mantra counts with any legacy-site accumulations folded in. Acts
+ * only on the requesting participant; there is no id to pass.
+ * @param {string} pid - The participant ID.
+ * @param {string} hash - The verification hash.
+ * @returns {Promise<{ counts: Record<string, number>; legacyIds: string[] } | RedirectedResponse>}
+ */
+export async function getMantraPersonalCounts(pid: string, hash: string): Promise<any> {
+    try {
+        return await api.get(`${API_BASE_URL}/mantra/personal`, pid, hash);
+    } catch (error: any) {
+        console.error('[API] getMantraPersonalCounts failed:', error);
+        throw new Error(error.message || 'Failed to get personal mantra counts');
+    }
+}
+
+/**
+ * @async
  * @function setUnsubscribe
  * @description Unsubscribes the participant from email (true) or re-subscribes them (false).
  * @param {string} pid - The participant ID.

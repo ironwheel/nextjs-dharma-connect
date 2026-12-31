@@ -10,10 +10,11 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { toast } from 'react-toastify';
 import {
-    getTableItemOrNull,
     updateTableItem,
     getAllTableItems,
     putTableItem,
+    getMantraCombinedTotals,
+    getMantraPersonalCounts,
     TopNavBar,
     useLanguage,
     promptLookup,
@@ -41,6 +42,17 @@ interface MantraCounts {
     [mantraId: string]: number;
 }
 
+/**
+ * What a practitioner's records on the legacy counting site contribute to their displayed figure.
+ * 'max' covers records that share a history with the dashboard record (seeded from them during the
+ * port), so the larger of the two stands rather than both. 'sum' covers records with no shared
+ * history -- typically a second account opened on the old site -- which simply add.
+ */
+interface LegacyContribution {
+    max: MantraCounts;
+    sum: MantraCounts;
+}
+
 interface GlobalMantraCounts {
     distinctCountries: string[];
     count: number;
@@ -65,6 +77,11 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
 
     // Original loaded values (for decrement limits)
     const [originalCounts, setOriginalCounts] = useState<MantraCounts>({});
+
+    // Accumulations still held on the legacy counting site. Kept apart from personalCounts because
+    // personalCounts is what gets saved: storing the combined figure would make a 'sum' record add
+    // itself again on the next load.
+    const [legacy, setLegacy] = useState<LegacyContribution>({ max: {}, sum: {} });
 
     // Global counts (read-only)
     const [globalCounts, setGlobalCounts] = useState<GlobalMantraCounts>({
@@ -99,6 +116,13 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
             personalCounts[mantraId] !== shadowCounts[mantraId]
         );
     }, [personalCounts, shadowCounts, mantraConfigs]);
+
+    // The figure a practitioner sees: their dashboard count combined with whatever the legacy site
+    // still holds for them. Recomputed from the raw count rather than carried as an offset, because
+    // a 'max' record stops contributing the moment the dashboard count passes it.
+    const combined = useCallback((counts: MantraCounts, mantraId: string): number => {
+        return Math.max(counts[mantraId] || 0, legacy.max[mantraId] || 0) + (legacy.sum[mantraId] || 0);
+    }, [legacy]);
 
     // Format numbers with commas
     const formatNumber = (num: number): string => {
@@ -139,20 +163,27 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
 
 
 
-    // Fetch personal mantra counts
+    // Fetch personal mantra counts, combined with anything still held on the legacy counting site.
+    // The endpoint returns the dashboard record's own numbers separately from the legacy
+    // contribution; only the former is ever written back.
     const fetchPersonalMantraCount = useCallback(async () => {
         try {
-            const result = await getTableItemOrNull('mantra-count', studentId, pid, hash);
+            const result = await getMantraPersonalCounts(pid, hash);
 
             if (result && typeof result === 'object' && 'redirected' in result) {
                 setError('Authentication required');
                 return;
             }
 
-            if (result && result.counts) {
-                setPersonalCounts(result.counts);
-                setShadowCounts(result.counts); // Set shadow values
-                setOriginalCounts(result.counts); // Set original values for decrement limits
+            setLegacy({
+                max: (result && result.legacy && result.legacy.max) || {},
+                sum: (result && result.legacy && result.legacy.sum) || {}
+            });
+
+            if (result && result.base && Object.keys(result.base).length > 0) {
+                setPersonalCounts(result.base);
+                setShadowCounts(result.base); // Set shadow values
+                setOriginalCounts(result.base); // Set original values for decrement limits
             } else {
                 // Create new record if none exists
                 const initialCounts: MantraCounts = {};
@@ -188,55 +219,30 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
         }
     }, [studentId, pid, hash, student.country, mantraConfigs]);
 
-    // Fetch global mantra counts
+    // Fetch community mantra totals. These combine both counting systems and are de-duplicated
+    // server-side: the join needs a curated map, and the legacy records carry names and addresses
+    // that have no business reaching a browser.
     const getGlobalMantraCounts = useCallback(async () => {
         try {
-            const result = await getAllTableItems('mantra-count', pid, hash);
+            const result = await getMantraCombinedTotals(pid, hash);
 
             if (result && typeof result === 'object' && 'redirected' in result) {
                 setError('Authentication required');
                 return;
             }
 
-            if (Array.isArray(result)) {
-                const globalCounts: { [mantraId: string]: number } = {};
-                const countries: string[] = [];
-
-                // Initialize counts for all active mantras
-                mantraConfigs.forEach(config => {
-                    globalCounts[config.id] = 0;
-                });
-
-                result.forEach((item: any) => {
-                    if (item.counts) {
-                        // Sum up counts for each mantra
-                        Object.keys(item.counts).forEach(mantraId => {
-                            if (globalCounts.hasOwnProperty(mantraId)) {
-                                globalCounts[mantraId] += item.counts[mantraId] || 0;
-                            }
-                        });
-                    }
-
-                    if (item.country) {
-                        countries.push(item.country);
-                    }
-                });
-
-                const distinctCountries = Array.from(new Set(countries)).sort();
-
+            if (result && result.counts) {
                 setGlobalCounts({
-                    distinctCountries,
-                    count: result.length
+                    distinctCountries: result.distinctCountries || [],
+                    count: result.participants || 0
                 });
-
-                // Store original global counts for real-time updates
-                setOriginalGlobalCounts(globalCounts);
+                setOriginalGlobalCounts(result.counts);
             }
         } catch (err: any) {
             console.error('Error fetching global mantra counts:', err);
             setError(promptLookup('mantraCountErrorLoadGlobal'));
         }
-    }, [pid, hash, mantraConfigs]);
+    }, [pid, hash]);
 
     // Update personal mantra counts
     const updatePersonalMantraCount = useCallback(async () => {
@@ -267,7 +273,7 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
             setOriginalGlobalCounts(prev => {
                 const next = { ...prev };
                 Object.keys(personalCounts).forEach(mantraId => {
-                    const delta = (personalCounts[mantraId] || 0) - (originalCounts[mantraId] || 0);
+                    const delta = combined(personalCounts, mantraId) - combined(originalCounts, mantraId);
                     next[mantraId] = (next[mantraId] || 0) + delta;
                 });
                 return next;
@@ -284,7 +290,7 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
         } finally {
             setIsSaving(false);
         }
-    }, [personalCounts, originalCounts, studentId, student.country, pid, hash, onClose]);
+    }, [personalCounts, originalCounts, combined, studentId, student.country, pid, hash, onClose]);
 
     // Handle count increment/decrement
     const handleCountChange = useCallback((mantraId: string, increment: number) => {
@@ -294,7 +300,8 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
 
             // Prevent going below original loaded value
             if (increment < 0 && newValue < originalValue) {
-                toast.error(promptLookup('mantraCountCannotDecrement').replace('{value}', originalValue.toString()));
+                toast.error(promptLookup('mantraCountCannotDecrement')
+                    .replace('{value}', formatNumber(combined(originalCounts, mantraId))));
                 return prev;
             }
 
@@ -304,16 +311,18 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
             };
         });
 
-    }, [originalCounts]);
+    }, [originalCounts, combined]);
 
     // Community total as shown to this practitioner: the saved community total
     // plus whatever they have added in this session but not yet saved. Derived
     // rather than stored so it cannot drift out of step with personalCounts.
     const displayedGlobalCount = useCallback((mantraId: string): number => {
         const savedGlobal = originalGlobalCounts[mantraId] || 0;
-        const unsaved = (personalCounts[mantraId] || 0) - (originalCounts[mantraId] || 0);
+        // The stored community total already contains this practitioner's combined figure, so what
+        // this session adds is the movement in that combined figure, not in the raw count.
+        const unsaved = combined(personalCounts, mantraId) - combined(originalCounts, mantraId);
         return savedGlobal + unsaved;
-    }, [originalGlobalCounts, personalCounts, originalCounts]);
+    }, [originalGlobalCounts, personalCounts, originalCounts, combined]);
 
     // Add an explicit amount typed into a card's entry field
     const handleAddAmount = useCallback((mantraId: string) => {
@@ -485,7 +494,7 @@ const MantraCount: React.FC<MantraCountProps> = ({ studentId, pid, hash, student
                                             <div className="flex items-center justify-center">
                                                 <FontAwesomeIcon icon={faUser} className="mr-2 text-lg" />
                                                 <div className="text-2xl font-bold">
-                                                    {formatNumber(personalCounts[config.id] || 0)}
+                                                    {formatNumber(combined(personalCounts, config.id))}
                                                 </div>
                                             </div>
                                         </div>
